@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="es"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Caballeriza">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<title>Mi Caballeriza</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:#fbf6ec;color:#3a2a1c;font-size:19px;padding:env(safe-area-inset-top) 0 40px}
+main{max-width:720px;margin:auto;padding:16px}
+h1{margin:8px 0}h2{margin:20px 0 8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button,.btn{font:inherit;font-weight:600;border:0;border-radius:16px;padding:14px 16px;background:#8a5a2b;color:#fff;cursor:pointer;text-decoration:none;display:inline-block;text-align:center}
+button.big{padding:28px 8px;font-size:22px}
+button.soft,.btn.soft{background:#eadcc4;color:#3a2a1c}
+button.red{background:#b3372f}
+.card{background:#fff;border-radius:16px;padding:14px;margin:10px 0;box-shadow:0 1px 4px #0002}
+.late{border-left:10px solid #c0392b}.soon{border-left:10px solid #e6a817}.ok{border-left:10px solid #3c8d4f}
+label{display:block;margin:12px 0 4px;font-weight:600}
+input,select,textarea{font:inherit;width:100%;padding:12px;border:2px solid #d9c7a7;border-radius:12px;background:#fff;color:inherit}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+img.horse{width:84px;height:84px;object-fit:cover;border-radius:50%;float:right}
+img.receipt{max-width:100%;border-radius:12px;margin-top:8px}
+small{color:#7a6650}
+.bar{height:14px;border-radius:7px;background:#b3372f;margin:3px 0}
+</style></head><body><main id="app"></main>
+<script>
+const $=s=>document.querySelector(s), app=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const blank=()=>({horses:[],health:[],stock:[],money:[],notes:[],phones:{adulto:'',veterinario:'',herrador:''},stars:0,backup:null});
+let S=blank(), DB;
+const TYPES={vacuna:['💉','Vacuna','veterinario'],purga:['🪱','Purga','veterinario'],herradura:['🧲','Cambio de herraduras','herrador'],visita:['🩺','Visita del veterinario','veterinario']};
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const today=()=>iso(new Date());
+const nice=d=>d?new Date(d+'T12:00').toLocaleDateString('es-CO',{day:'numeric',month:'long',year:'numeric'}):'';
+const days=d=>Math.round((new Date(d+'T12:00')-new Date(today()+'T12:00'))/864e5);
+const money=n=>'$'+Math.round(n).toLocaleString('es-CO');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const horseName=id=>(S.horses.find(h=>h.id===id)||{}).name||'General';
+
+function open(){return new Promise((ok,no)=>{const r=indexedDB.open('caballeriza',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+function load(){return new Promise(ok=>{const r=DB.transaction('k').objectStore('k').get('s');r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)})}
+function save(){return new Promise(ok=>{const t=DB.transaction('k','readwrite');t.objectStore('k').put(S,'s');t.oncomplete=ok;t.onerror=t.onabort=()=>{alert('No se pudo guardar. Avisa a un adulto.');ok()}})}
+
+function age(h){if(!h.born)return 'Edad sin anotar';const n=new Date().getFullYear()-Number(h.born);return n<1?'Potrico (menos de 1 año)':n+(n===1?' año':' años')+' aprox.'}
+// Solo cuenta el registro más reciente de cada caballo y tipo
+function pending(){const m={};[...S.health].sort((a,b)=>a.date.localeCompare(b.date)).forEach(r=>m[r.horse+r.type]=r);return Object.values(m).filter(r=>r.next).sort((a,b)=>a.next.localeCompare(b.next))}
+function status(r){const d=days(r.next);return d<0?['late','🔴 Atrasado '+(-d)+' día(s)']:d<=7?['soon',d===0?'🟡 ¡Es hoy!':'🟡 Faltan '+d+' día(s)']:['ok','🟢 Faltan '+d+' días']}
+function alertCard(r){const t=TYPES[r.type],s=status(r);return `<div class="card ${s[0]}"><b>${t[0]} ${t[1]} de ${esc(horseName(r.horse))}</b><br>${nice(r.next)} · ${s[1]}<br><small>Llamar al ${t[2]}</small><div class="row">${S.phones[t[2]]?`<a class="btn" href="tel:${esc(S.phones[t[2]])}">📞 Llamar</a>`:''}<button class="soft" data-act="cal" data-id="${r.id}">📅 Poner en Calendario</button></div></div>`}
+const back=(to='home')=>`<button class="soft" data-act="go" data-id="${to}">⬅️ Volver</button>`;
+const opts=(sel,general)=>(general?'<option value="">General</option>':'')+S.horses.map(h=>`<option value="${h.id}" ${h.id===sel?'selected':''}>${esc(h.name)}</option>`).join('');
+
+const V={
+home(){const p=pending().filter(r=>days(r.next)<=7);const old=(S.horses.length&&(!S.backup||days(S.backup)<-30));
+return `<h1>🐴 Mi Caballeriza</h1><p>⭐ ${S.stars} estrellas ganadas</p>
+<h2>Hoy me toca</h2>${p.length?p.map(alertCard).join(''):'<div class="card ok">Todo al día 🎉</div>'}
+${old?'<div class="card soon">💾 Hace falta hacer un respaldo.</div>':''}
+<div class="grid"><button class="big" data-act="go" data-id="horses">🐴<br>Mis caballos</button><button class="big" data-act="go" data-id="health">💉<br>Salud</button><button class="big" data-act="go" data-id="stock">🌾<br>Bodega</button><button class="big" data-act="go" data-id="bank">🐷<br>Alcancía</button></div>
+<div class="row"><button class="red" data-act="go" data-id="help">🆘 Avisar a un adulto</button><button class="soft" data-act="go" data-id="backup">💾 Respaldo</button></div>`},
+horses(){return back()+`<h1>Mis caballos</h1><button data-act="go" data-id="horse">➕ Nuevo caballo</button>`+S.horses.map(h=>`<div class="card">${h.photo?`<img class="horse" alt="" src="${h.photo}">`:''}<h2>${esc(h.name)}</h2>${age(h)}<br>${esc(h.color)}${h.marks?' · '+esc(h.marks):''}<br>${h.weight?'Peso aprox: '+esc(h.weight)+' kg · ':''}${esc(h.mood)}<div class="row"><button class="soft" data-act="go" data-id="horse:${h.id}">✏️ Editar</button><button class="soft" data-act="go" data-id="diary:${h.id}">📒 Diario</button></div></div>`).join('')},
+horse(id){const h=S.horses.find(x=>x.id===id)||{};return back('horses')+`<h1>${h.id?'Editar':'Nuevo'} caballo</h1><form data-f="horse" data-id="${h.id||''}">
+<label>Nombre</label><input name="name" required value="${esc(h.name)}">
+<label>Año en que nació (aprox.)</label><input name="born" type="number" inputmode="numeric" min="1980" max="${new Date().getFullYear()}" value="${esc(h.born)}">
+<label>Color</label><input name="color" value="${esc(h.color)}">
+<label>Señas especiales</label><input name="marks" value="${esc(h.marks)}">
+<label>Peso aproximado (kg)</label><input name="weight" type="number" inputmode="numeric" min="0" value="${esc(h.weight)}">
+<label>¿Cómo está?</label><select name="mood">${['Está bien','Está flaco','Está decaído','Está en tratamiento'].map(o=>`<option ${o===h.mood?'selected':''}>${o}</option>`).join('')}</select>
+<label>Foto</label><input name="photo" type="file" accept="image/*">
+<div class="row"><button>Guardar</button>${h.id?`<button type="button" class="red" data-act="delHorse" data-id="${h.id}">Borrar</button>`:''}</div></form>`},
+diary(id){return back('horses')+`<h1>📒 Diario de ${esc(horseName(id))}</h1><form data-f="note" data-id="${id}"><label>¿Qué viste hoy?</label><textarea name="text" rows="3" required></textarea><div class="row"><button>Guardar</button></div></form>`+S.notes.filter(n=>n.horse===id).reverse().map(n=>`<div class="card"><small>${nice(n.date)}</small><br>${esc(n.text)}</div>`).join('')},
+health(){if(!S.horses.length)return back()+'<div class="card">Primero agrega un caballo.</div>';
+return back()+`<h1>Salud</h1><form data-f="health" class="card"><label>Caballo</label><select name="horse">${opts()}</select>
+<label>¿Qué se hizo o se va a hacer?</label><select name="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v[0]} ${v[1]}</option>`).join('')}</select>
+<label>Fecha en que se hizo</label><input name="date" type="date" required max="${today()}" value="${today()}">
+<label>Detalle (nombre del producto, quién lo aplicó)</label><input name="detail">
+<label>Próxima fecha (la que diga el veterinario o herrador)</label><input name="next" type="date">
+<div class="row"><button>Guardar ⭐</button></div></form>
+<h2>Lo que viene</h2>${pending().map(alertCard).join('')||'<p>Nada anotado.</p>'}
+<h2>Historia</h2>${[...S.health].sort((a,b)=>b.date.localeCompare(a.date)).map(r=>`<div class="card">${TYPES[r.type][0]} <b>${esc(horseName(r.horse))}</b> · ${TYPES[r.type][1]}<br><small>${nice(r.date)} ${esc(r.detail)}</small><div class="row"><button class="soft" data-act="del" data-id="health:${r.id}">🗑️</button></div></div>`).join('')}`},
+stock(){const L={hay:['ok','✅ Hay'],poco:['soon','⚠️ Queda poco'],no:['late','❌ Se acabó']};return back()+`<h1>Bodega</h1><form data-f="stock" class="card"><label>Nuevo insumo (sal, concentrado...)</label><input name="name" required><div class="row"><button>Agregar</button></div></form>`+S.stock.map(i=>`<div class="card ${L[i.level][0]}"><b>${esc(i.name)}</b> · ${L[i.level][1]}<div class="row">${Object.entries(L).map(([k,v])=>`<button class="${k===i.level?'':'soft'}" data-act="level" data-id="${i.id}:${k}">${v[1]}</button>`).join('')}<button class="soft" data-act="del" data-id="stock:${i.id}">🗑️</button></div></div>`).join('')},
+bank(){const total=S.money.reduce((a,m)=>a+(m.kind==='in'?m.amount:-m.amount),0);const by={};S.money.forEach(m=>{const k=m.date.slice(0,7);by[k]=by[k]||{in:0,out:0};by[k][m.kind]+=m.amount});const max=Math.max(1,...Object.values(by).map(v=>v.out));
+return back()+`<h1>🐷 Alcancía</h1><div class="card ${total<0?'late':'ok'}">Me queda<h1>${money(total)}</h1></div>
+<form data-f="money" class="card"><label>¿Entró o salió plata?</label><select name="kind"><option value="out">🛒 Gasté</option><option value="in">💰 Me entró</option></select>
+<label>¿En qué?</label><input name="what" required><label>¿Cuánto? (pesos, sin puntos)</label><input name="amount" type="number" inputmode="numeric" min="1" step="1" required>
+<label>Caballo</label><select name="horse">${opts('',true)}</select><label>Fecha</label><input name="date" type="date" required value="${today()}">
+<label>Foto de la factura</label><input name="photo" type="file" accept="image/*"><div class="row"><button>Guardar ⭐</button></div></form>
+<h2>Gastos por mes</h2>${Object.keys(by).sort().reverse().map(k=>`<div class="card">${new Date(k+'-15T12:00').toLocaleDateString('es-CO',{month:'long',year:'numeric'})}<br><small>Entró ${money(by[k].in)} · Gasté ${money(by[k].out)}</small><div class="bar" style="width:${by[k].out/max*100}%"></div></div>`).join('')}
+<h2>Movimientos</h2>${[...S.money].sort((a,b)=>b.date.localeCompare(a.date)).map(m=>`<div class="card"><b>${m.kind==='in'?'💰 +':'🛒 −'}${money(m.amount)}</b> ${esc(m.what)}<br><small>${nice(m.date)} · ${esc(horseName(m.horse))}</small>${m.photo?`<br><img class="receipt" alt="factura" src="${m.photo}">`:''}<div class="row"><button class="soft" data-act="del" data-id="money:${m.id}">🗑️</button></div></div>`).join('')}`},
+help(){return back()+`<h1>🆘 Avisa a un adulto YA si un caballo:</h1><div class="card late">• No quiere comer o tomar agua<br>• Se revuelca, patea o se mira la barriga<br>• Cojea o no quiere caminar<br>• Respira muy rápido o con ruido<br>• Tiene una herida<br>• Está caído y no se levanta</div><div class="card"><b>No te acerques sola.</b> Busca a un adulto.</div>`+Object.entries(S.phones).map(([k,v])=>v?`<p><a class="btn" href="tel:${esc(v)}">📞 Llamar al ${k}</a></p>`:'').join('')+`<form data-f="phones" class="card"><b>Teléfonos (los llena un adulto)</b>${Object.entries(S.phones).map(([k,v])=>`<label>${k[0].toUpperCase()+k.slice(1)}</label><input type="tel" name="${k}" value="${esc(v)}">`).join('')}<div class="row"><button>Guardar</button></div></form>`},
+backup(){return back()+`<h1>💾 Respaldo</h1><div class="card">${S.backup?'Último respaldo: '+nice(S.backup):'Todavía no hay respaldo.'}<div class="row"><button data-act="export">Guardar copia</button></div></div><div class="card"><label>Recuperar una copia (reemplaza todo)</label><input type="file" id="imp" accept=".json,application/json"></div>`}
+};
+let view='home';
+function render(){const [v,a]=view.split(':');app.innerHTML=V[v](a);window.scrollTo(0,0)}
+
+function shrink(file){return new Promise(ok=>{if(!file||!file.size)return ok('');const img=new Image(),u=URL.createObjectURL(file);img.onload=()=>{const k=Math.min(1,700/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.7))};img.onerror=()=>ok('');img.src=u})}
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove()}
+function ics(r){const t=TYPES[r.type],d=r.next.replace(/-/g,''),end=new Date(r.next+'T12:00');end.setDate(end.getDate()+1);
+const title=('Llamar al '+t[2]+': '+t[1]+' de '+horseName(r.horse)).replace(/([,;\\])/g,'\\$1');
+const al=x=>['BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+title,'TRIGGER:'+x,'END:VALARM'];
+return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Caballeriza//ES','BEGIN:VEVENT','UID:'+r.id+'@caballeriza','DTSTAMP:'+new Date().toISOString().replace(/[-:]|\.\d+/g,''),'DTSTART;VALUE=DATE:'+d,'DTEND;VALUE=DATE:'+iso(end).replace(/-/g,''),'SUMMARY:'+title,...al('-P6DT15H'),...al('PT9H'),'END:VEVENT','END:VCALENDAR'].join('\r\n')}
+
+app.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const {act,id}=b.dataset;
+if(act==='go'){view=id}
+else if(act==='cal'){download('recordatorio.ics',ics(S.health.find(r=>r.id===id)),'text/calendar');return}
+else if(act==='del'){if(!confirm('¿Seguro que quieres borrarlo?'))return;const [k,i]=id.split(':');S[k]=S[k].filter(x=>x.id!==i);await save()}
+else if(act==='delHorse'){if(!confirm('¿Borrar este caballo, su salud y su diario? Pregunta primero a un adulto.'))return;S.horses=S.horses.filter(h=>h.id!==id);S.health=S.health.filter(r=>r.horse!==id);S.notes=S.notes.filter(n=>n.horse!==id);await save();view='horses'}
+else if(act==='level'){const [i,l]=id.split(':');S.stock.find(x=>x.id===i).level=l;await save()}
+else if(act==='export'){const prev=S.backup;S.backup=today();const name='caballeriza-'+today()+'.json',text=JSON.stringify(S),file=new File([text],name,{type:'application/json'});
+ try{if(navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({files:[file]});else download(name,text,'application/json');await save()}catch(x){S.backup=prev}}
+render()});
+app.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f)),id=f.dataset.id,k=f.dataset.f;
+if(k==='horse'){const old=S.horses.find(h=>h.id===id);d.photo=await shrink(d.photo)||(old&&old.photo)||'';if(old)Object.assign(old,d);else S.horses.push({id:uid(),...d});view='horses'}
+if(k==='note')S.notes.push({id:uid(),horse:id,date:today(),text:d.text});
+if(k==='health'){S.health.push({id:uid(),...d});S.stars++}
+if(k==='stock')S.stock.push({id:uid(),name:d.name,level:'hay'});
+if(k==='money'){d.photo=await shrink(d.photo);d.amount=Number(d.amount);S.money.push({id:uid(),...d});S.stars++}
+if(k==='phones')S.phones=d;
+await save();render()});
+app.addEventListener('change',e=>{if(e.target.id!=='imp')return;const r=new FileReader();r.onload=async()=>{try{const x=JSON.parse(r.result);if(!Array.isArray(x.horses))throw 0;if(!confirm('¿Reemplazar todo con esta copia?'))return;S={...blank(),...x};await save();view='home';render()}catch(z){alert('Ese archivo no es una copia válida.')}};r.readAsText(e.target.files[0])});
+(async()=>{DB=await open();S={...blank(),...await load()};render();if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js')})();
+</script></body></html>
