@@ -30,14 +30,18 @@ small{color:#7a6650}
 <script>
 const $=s=>document.querySelector(s), app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const blank=()=>({horses:[],health:[],stock:[],money:[],notes:[],phones:{adulto:'',veterinario:'',herrador:''},stars:0,backup:null});
+const blank=()=>({horses:[],health:[],stock:[],money:[],notes:[],phones:{papa:'',administrador:'',veterinario:''},stars:0,backup:null});
 let S=blank(), DB;
-const TYPES={vacuna:['💉','Vacuna','veterinario'],purga:['🪱','Purga','veterinario'],herradura:['🧲','Cambio de herraduras','herrador'],visita:['🩺','Visita del veterinario','veterinario']};
+const TYPES={vacuna:['💉','Vacuna','veterinario'],purga:['🪱','Purga','veterinario'],herradura:['🧲','Cambio de herraduras','administrador'],visita:['🩺','Visita del veterinario','veterinario']};
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const today=()=>iso(new Date());
 const nice=d=>d?new Date(d+'T12:00').toLocaleDateString('es-CO',{day:'numeric',month:'long',year:'numeric'}):'';
 const days=d=>Math.round((new Date(d+'T12:00')-new Date(today()+'T12:00'))/864e5);
 const money=n=>'$'+Math.round(n).toLocaleString('es-CO');
+const WHO={papa:['Papá','a Papá'],administrador:['Administrador','al Administrador'],veterinario:['Veterinario','al Veterinario']};
+const num=v=>String(v||'').replace(/[^\d+]/g,'');
+const wa=v=>{const n=num(v).replace('+','');return n.length===10?'57'+n:n};
+function contact(k,msg){const v=num(S.phones[k]);if(!v)return '';const t=encodeURIComponent(msg);return `<a class="btn" href="tel:${v}">📞 Llamar ${WHO[k][1]}</a><a class="btn soft" href="sms:${v}&body=${t}">💬 Mensaje</a><a class="btn soft" href="whatsapp://send?phone=${wa(v)}&text=${t}">🟢 WhatsApp</a>`}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const horseName=id=>(S.horses.find(h=>h.id===id)||{}).name||'General';
 
@@ -49,7 +53,7 @@ function age(h){if(!h.born)return 'Edad sin anotar';const n=new Date().getFullYe
 // Solo cuenta el registro más reciente de cada caballo y tipo
 function pending(){const m={};[...S.health].sort((a,b)=>a.date.localeCompare(b.date)).forEach(r=>m[r.horse+r.type]=r);return Object.values(m).filter(r=>r.next).sort((a,b)=>a.next.localeCompare(b.next))}
 function status(r){const d=days(r.next);return d<0?['late','🔴 Atrasado '+(-d)+' día(s)']:d<=7?['soon',d===0?'🟡 ¡Es hoy!':'🟡 Faltan '+d+' día(s)']:['ok','🟢 Faltan '+d+' días']}
-function alertCard(r){const t=TYPES[r.type],s=status(r);return `<div class="card ${s[0]}"><b>${t[0]} ${t[1]} de ${esc(horseName(r.horse))}</b><br>${nice(r.next)} · ${s[1]}<br><small>Llamar al ${t[2]}</small><div class="row">${S.phones[t[2]]?`<a class="btn" href="tel:${esc(S.phones[t[2]])}">📞 Llamar</a>`:''}<button class="soft" data-act="cal" data-id="${r.id}">📅 Poner en Calendario</button></div></div>`}
+function alertCard(r){const t=TYPES[r.type],s=status(r);return `<div class="card ${s[0]}"><b>${t[0]} ${t[1]} de ${esc(horseName(r.horse))}</b><br>${nice(r.next)} · ${s[1]}<br><small>Llamar ${WHO[t[2]][1]}</small><div class="row">${contact(t[2],'Hola, hay que programar: '+t[1]+' de '+horseName(r.horse)+'. Fecha: '+nice(r.next)+'.')}<button class="soft" data-act="cal" data-id="${r.id}">📅 Poner en Calendario</button></div></div>`}
 const back=(to='home')=>`<button class="soft" data-act="go" data-id="${to}">⬅️ Volver</button>`;
 const opts=(sel,general)=>(general?'<option value="">General</option>':'')+S.horses.map(h=>`<option value="${h.id}" ${h.id===sel?'selected':''}>${esc(h.name)}</option>`).join('');
 
@@ -89,7 +93,7 @@ return back()+`<h1>🐷 Alcancía</h1><div class="card ${total<0?'late':'ok'}">M
 <label>Foto de la factura</label><input name="photo" type="file" accept="image/*"><div class="row"><button>Guardar ⭐</button></div></form>
 <h2>Gastos por mes</h2>${Object.keys(by).sort().reverse().map(k=>`<div class="card">${new Date(k+'-15T12:00').toLocaleDateString('es-CO',{month:'long',year:'numeric'})}<br><small>Entró ${money(by[k].in)} · Gasté ${money(by[k].out)}</small><div class="bar" style="width:${by[k].out/max*100}%"></div></div>`).join('')}
 <h2>Movimientos</h2>${[...S.money].sort((a,b)=>b.date.localeCompare(a.date)).map(m=>`<div class="card"><b>${m.kind==='in'?'💰 +':'🛒 −'}${money(m.amount)}</b> ${esc(m.what)}<br><small>${nice(m.date)} · ${esc(horseName(m.horse))}</small>${m.photo?`<br><img class="receipt" alt="factura" src="${m.photo}">`:''}<div class="row"><button class="soft" data-act="del" data-id="money:${m.id}">🗑️</button></div></div>`).join('')}`},
-help(){return back()+`<h1>🆘 Avisa a un adulto YA si un caballo:</h1><div class="card late">• No quiere comer o tomar agua<br>• Se revuelca, patea o se mira la barriga<br>• Cojea o no quiere caminar<br>• Respira muy rápido o con ruido<br>• Tiene una herida<br>• Está caído y no se levanta</div><div class="card"><b>No te acerques sola.</b> Busca a un adulto.</div>`+Object.entries(S.phones).map(([k,v])=>v?`<p><a class="btn" href="tel:${esc(v)}">📞 Llamar al ${k}</a></p>`:'').join('')+`<form data-f="phones" class="card"><b>Teléfonos (los llena un adulto)</b>${Object.entries(S.phones).map(([k,v])=>`<label>${k[0].toUpperCase()+k.slice(1)}</label><input type="tel" name="${k}" value="${esc(v)}">`).join('')}<div class="row"><button>Guardar</button></div></form>`},
+help(){return back()+`<h1>🆘 Avisa a un adulto YA si un caballo:</h1><div class="card late">• No quiere comer o tomar agua<br>• Se revuelca, patea o se mira la barriga<br>• Cojea o no quiere caminar<br>• Respira muy rápido o con ruido<br>• Tiene una herida<br>• Está caído y no se levanta</div><div class="card"><b>No te acerques sola.</b> Busca a un adulto.</div>`+Object.keys(WHO).map(k=>S.phones[k]?`<div class="row">${contact(k,'Necesito ayuda con un caballo. Por favor llámame.')}</div>`:'').join('')+`<form data-f="phones" class="card"><b>Teléfonos (los llena un adulto)</b>${Object.keys(WHO).map(k=>`<label>${WHO[k][0]} (solo el número)</label><input type="tel" name="${k}" value="${esc(S.phones[k])}">`).join('')}<div class="row"><button>Guardar</button></div></form>`},
 backup(){return back()+`<h1>💾 Respaldo</h1><div class="card">${S.backup?'Último respaldo: '+nice(S.backup):'Todavía no hay respaldo.'}<div class="row"><button data-act="export">Guardar copia</button></div></div><div class="card"><label>Recuperar una copia (reemplaza todo)</label><input type="file" id="imp" accept=".json,application/json"></div>`}
 };
 let view='home';
@@ -98,7 +102,7 @@ function render(){const [v,a]=view.split(':');app.innerHTML=V[v](a);window.scrol
 function shrink(file){return new Promise(ok=>{if(!file||!file.size)return ok('');const img=new Image(),u=URL.createObjectURL(file);img.onload=()=>{const k=Math.min(1,700/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.7))};img.onerror=()=>ok('');img.src=u})}
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove()}
 function ics(r){const t=TYPES[r.type],d=r.next.replace(/-/g,''),end=new Date(r.next+'T12:00');end.setDate(end.getDate()+1);
-const title=('Llamar al '+t[2]+': '+t[1]+' de '+horseName(r.horse)).replace(/([,;\\])/g,'\\$1');
+const title=('Llamar '+WHO[t[2]][1]+': '+t[1]+' de '+horseName(r.horse)).replace(/([,;\\])/g,'\\$1');
 const al=x=>['BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+title,'TRIGGER:'+x,'END:VALARM'];
 return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Caballeriza//ES','BEGIN:VEVENT','UID:'+r.id+'@caballeriza','DTSTAMP:'+new Date().toISOString().replace(/[-:]|\.\d+/g,''),'DTSTART;VALUE=DATE:'+d,'DTEND;VALUE=DATE:'+iso(end).replace(/-/g,''),'SUMMARY:'+title,...al('-P6DT15H'),...al('PT9H'),'END:VEVENT','END:VCALENDAR'].join('\r\n')}
 
