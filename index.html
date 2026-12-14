@@ -30,7 +30,7 @@ small{color:#7a6650}
 <script>
 const $=s=>document.querySelector(s), app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const blank=()=>({horses:[],health:[],stock:[],money:[],notes:[],phones:{papa:'',administrador:'',veterinario:''},stars:0,backup:null});
+const blank=()=>({horses:[],health:[],stock:[],money:[],notes:[],todos:[],phones:{papa:'',administrador:'',veterinario:''},stars:0,backup:null});
 let S=blank(), DB;
 const TYPES={vacuna:['💉','Vacuna','veterinario'],purga:['🪱','Purga','veterinario'],herradura:['🧲','Cambio de herraduras','administrador'],visita:['🩺','Visita del veterinario','veterinario']};
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -62,7 +62,7 @@ home(){const p=pending().filter(r=>days(r.next)<=7);const old=(S.horses.length&&
 return `<h1>🐴 Mi Caballeriza</h1><p>⭐ ${S.stars} estrellas ganadas</p>
 <h2>Hoy me toca</h2>${p.length?p.map(alertCard).join(''):'<div class="card ok">Todo al día 🎉</div>'}
 ${old?'<div class="card soon">💾 Hace falta hacer un respaldo.</div>':''}
-<div class="grid"><button class="big" data-act="go" data-id="horses">🐴<br>Mis caballos</button><button class="big" data-act="go" data-id="health">💉<br>Salud</button><button class="big" data-act="go" data-id="stock">🌾<br>Bodega</button><button class="big" data-act="go" data-id="bank">🐷<br>Alcancía</button></div>
+<div class="grid"><button class="big" data-act="go" data-id="horses">🐴<br>Mis caballos</button><button class="big" data-act="go" data-id="health">💉<br>Salud</button><button class="big" data-act="go" data-id="stock">🌾<br>Bodega</button><button class="big" data-act="go" data-id="bank">🐷<br>Alcancía</button><button class="big" style="grid-column:1/-1" data-act="go" data-id="todos">📝 Mis notas${S.todos.filter(n=>!n.done).length?' ('+S.todos.filter(n=>!n.done).length+')':''}</button></div>
 <div class="row"><button class="red" data-act="go" data-id="help">🆘 Avisar a un adulto</button><button class="soft" data-act="go" data-id="backup">💾 Respaldo</button></div>`},
 horses(){return back()+`<h1>Mis caballos</h1><button data-act="go" data-id="horse">➕ Nuevo caballo</button>`+S.horses.map(h=>`<div class="card">${h.photo?`<img class="horse" alt="" src="${h.photo}">`:''}<h2>${esc(h.name)}</h2>${age(h)}<br>${esc(h.color)}${h.marks?' · '+esc(h.marks):''}<br>${h.weight?'Peso aprox: '+esc(h.weight)+' kg · ':''}${esc(h.mood)}<div class="row"><button class="soft" data-act="go" data-id="horse:${h.id}">✏️ Editar</button><button class="soft" data-act="go" data-id="diary:${h.id}">📒 Diario</button></div></div>`).join('')},
 horse(id){const h=S.horses.find(x=>x.id===id)||{};return back('horses')+`<h1>${h.id?'Editar':'Nuevo'} caballo</h1><form data-f="horse" data-id="${h.id||''}">
@@ -93,6 +93,8 @@ return back()+`<h1>🐷 Alcancía</h1><div class="card ${total<0?'late':'ok'}">M
 <label>Foto de la factura</label><input name="photo" type="file" accept="image/*"><div class="row"><button>Guardar ⭐</button></div></form>
 <h2>Gastos por mes</h2>${Object.keys(by).sort().reverse().map(k=>`<div class="card">${new Date(k+'-15T12:00').toLocaleDateString('es-CO',{month:'long',year:'numeric'})}<br><small>Entró ${money(by[k].in)} · Gasté ${money(by[k].out)}</small><div class="bar" style="width:${by[k].out/max*100}%"></div></div>`).join('')}
 <h2>Movimientos</h2>${[...S.money].sort((a,b)=>b.date.localeCompare(a.date)).map(m=>`<div class="card"><b>${m.kind==='in'?'💰 +':'🛒 −'}${money(m.amount)}</b> ${esc(m.what)}<br><small>${nice(m.date)} · ${esc(horseName(m.horse))}</small>${m.photo?`<br><img class="receipt" alt="factura" src="${m.photo}">`:''}<div class="row"><button class="soft" data-act="del" data-id="money:${m.id}">🗑️</button></div></div>`).join('')}`},
+todos(){const item=n=>`<div class="card ${n.done?'ok':''}"><span style="${n.done?'text-decoration:line-through':''}">${esc(n.text)}</span><br><small>${nice(n.date)}</small><div class="row"><button class="${n.done?'soft':''}" data-act="done" data-id="${n.id}">${n.done?'↩️ Falta':'✅ Hecho'}</button><button class="soft" data-act="del" data-id="todos:${n.id}">🗑️</button></div></div>`;
+return back()+`<h1>📝 Mis notas</h1><form data-f="todo" class="card"><label>Escribe una nota o algo por hacer</label><textarea name="text" rows="3" required></textarea><div class="row"><button>Agregar</button></div></form>`+[...S.todos].reverse().sort((a,b)=>!!a.done-!!b.done).map(item).join('')},
 help(){return back()+`<h1>🆘 Avisa a un adulto YA si un caballo:</h1><div class="card late">• No quiere comer o tomar agua<br>• Se revuelca, patea o se mira la barriga<br>• Cojea o no quiere caminar<br>• Respira muy rápido o con ruido<br>• Tiene una herida<br>• Está caído y no se levanta</div><div class="card"><b>No te acerques sola.</b> Busca a un adulto.</div>`+Object.keys(WHO).map(k=>S.phones[k]?`<div class="row">${contact(k,'Necesito ayuda con un caballo. Por favor llámame.')}</div>`:'').join('')+`<form data-f="phones" class="card"><b>Teléfonos (los llena un adulto)</b>${Object.keys(WHO).map(k=>`<label>${WHO[k][0]} (solo el número)</label><input type="tel" name="${k}" value="${esc(S.phones[k])}">`).join('')}<div class="row"><button>Guardar</button></div></form>`},
 backup(){return back()+`<h1>💾 Respaldo</h1><div class="card">${S.backup?'Último respaldo: '+nice(S.backup):'Todavía no hay respaldo.'}<div class="row"><button data-act="export">Guardar copia</button></div></div><div class="card"><label>Recuperar una copia (reemplaza todo)</label><input type="file" id="imp" accept=".json,application/json"></div>`}
 };
@@ -111,6 +113,7 @@ if(act==='go'){view=id}
 else if(act==='cal'){download('recordatorio.ics',ics(S.health.find(r=>r.id===id)),'text/calendar');return}
 else if(act==='del'){if(!confirm('¿Seguro que quieres borrarlo?'))return;const [k,i]=id.split(':');S[k]=S[k].filter(x=>x.id!==i);await save()}
 else if(act==='delHorse'){if(!confirm('¿Borrar este caballo, su salud y su diario? Pregunta primero a un adulto.'))return;S.horses=S.horses.filter(h=>h.id!==id);S.health=S.health.filter(r=>r.horse!==id);S.notes=S.notes.filter(n=>n.horse!==id);await save();view='horses'}
+else if(act==='done'){const n=S.todos.find(x=>x.id===id);n.done=!n.done;await save()}
 else if(act==='level'){const [i,l]=id.split(':');S.stock.find(x=>x.id===i).level=l;await save()}
 else if(act==='export'){const prev=S.backup;S.backup=today();const name='caballeriza-'+today()+'.json',text=JSON.stringify(S),file=new File([text],name,{type:'application/json'});
  try{if(navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({files:[file]});else download(name,text,'application/json');await save()}catch(x){S.backup=prev}}
@@ -118,6 +121,7 @@ render()});
 app.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f)),id=f.dataset.id,k=f.dataset.f;
 if(k==='horse'){const old=S.horses.find(h=>h.id===id);d.photo=await shrink(d.photo)||(old&&old.photo)||'';if(old)Object.assign(old,d);else S.horses.push({id:uid(),...d});view='horses'}
 if(k==='note')S.notes.push({id:uid(),horse:id,date:today(),text:d.text});
+if(k==='todo')S.todos.push({id:uid(),date:today(),text:d.text,done:false});
 if(k==='health'){S.health.push({id:uid(),...d});S.stars++}
 if(k==='stock')S.stock.push({id:uid(),name:d.name,level:'hay'});
 if(k==='money'){d.photo=await shrink(d.photo);d.amount=Number(d.amount);S.money.push({id:uid(),...d});S.stars++}
